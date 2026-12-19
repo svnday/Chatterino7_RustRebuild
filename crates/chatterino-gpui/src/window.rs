@@ -278,6 +278,17 @@ impl ChatWindow {
                 crate::images::Lookup::Loading | crate::images::Lookup::Failed => None,
             })
         }));
+        // Animated images ask for the redraw of their next frame.
+        let this = cx.weak_entity();
+        crate::animation::init(std::rc::Rc::new(move |after, cx: &mut gpui::App| {
+            let this = this.clone();
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(after).await;
+                crate::animation::fired();
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+            .detach();
+        }));
         let session = Session::new(runtime, repaint, http, extra_channels, &Legacy::default());
         // Background work asks to draw through `repaint`; catch up here,
         // on the UI thread.
@@ -423,6 +434,10 @@ impl ChatWindow {
         self.style.watch_streak_header = s.get(&keys::SHOW_WATCH_STREAK_HEADER);
         self.style.header_timestamps = s.get(&keys::SHOW_HEADER_TIMESTAMPS);
         self.style.timestamps = s.get(&keys::SHOW_TIMESTAMPS);
+        crate::animation::set_playing(
+            s.get(&keys::ANIMATE_EMOTES),
+            s.get(&keys::ANIMATIONS_WHEN_FOCUSED),
+        );
         self.style.hide_timestamps_when_live = s.get(&keys::HIDE_MESSAGE_TIMESTAMPS_WHEN_LIVE);
         self.style.timestamp_format = s.get(&keys::TIMESTAMP_FORMAT).into();
         self.style.badges = chatterino_session::BadgeOptions::from_settings(s);
