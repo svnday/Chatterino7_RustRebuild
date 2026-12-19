@@ -12,6 +12,7 @@ mod go_bottom;
 mod go_to_message;
 mod header;
 mod hotkeys;
+mod input_extras;
 mod login;
 mod manage;
 mod menu;
@@ -795,7 +796,15 @@ impl ChatWindow {
             .bg(theme_color(splits.input.background))
             .border_t_1()
             .border_color(theme_color(splits.header.border))
-            .children(self.inputs.get(&split.id).map(|entry| entry.input.clone()))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .children(self.input_placeholder(split, cx))
+                    .children(self.inputs.get(&split.id).map(|entry| entry.input.clone())),
+            )
+            .children(self.input_extras(split, cx))
             // `ui_.emoteButton`.
             .child({
                 let id = split.id;
@@ -811,6 +820,12 @@ impl ChatWindow {
                         this.toggle_emote_picker(id, cx);
                     }))
             });
+        // Kept in the tree, so it keeps the keyboard focus.
+        let input = if self.input_hidden(split, cx) {
+            input.min_h_0().h_0().py_0().border_t_0()
+        } else {
+            input
+        };
         let reply_bar = self.reply_bar(split.id, cx);
         // The emote picker lies over the bottom of the chat, above the
         // reply line and the input however tall they are.
