@@ -209,7 +209,13 @@ impl SplitTree {
                 Some(m) if s.kind == "multi" => {
                     multi_channel::channel_name(m.children.iter().map(String::as_str), true)
                 }
-                _ => s.channel.clone(),
+                _ => match s.kind.as_str() {
+                    "mentions" => "Mentions".to_owned(),
+                    "automod" => "AutoMod".to_owned(),
+                    "live" => "Live".to_owned(),
+                    "whispers" => "Whispers".to_owned(),
+                    _ => s.channel.clone(),
+                },
             })
             .filter(|c| !c.is_empty())
             .collect();
@@ -1057,6 +1063,14 @@ mod tests {
         t.drag_handle(&p.handles[0].clone(), 0.0);
         let p = t.layout(Rect::new(0.0, 0.0, 400.0, 300.0), 1.0);
         assert_eq!(p.splits[0].1.w, 42.0, "{:?}", p.splits);
+    }
+
+    #[test]
+    fn special_splits_name_their_tab() {
+        let text = r#"{"windows":[{"type":"main","tabs":[{"splits2":{"type":"split","data":{"type":"mentions"}}}]}]}"#;
+        let mut ids = Ids::default();
+        let layout = WindowLayout::parse(text, &mut ids).unwrap();
+        assert_eq!(layout.windows[0].tabs[0].title(), "Mentions");
     }
 
     #[test]

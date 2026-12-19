@@ -29,6 +29,7 @@ use crate::user_notes::{NotesDialog, NotesResult};
 
 /// `/misc/scrollback/usercardLimit`'s minimum size for the message list.
 const MESSAGES_MIN_SIZE: egui::Vec2 = vec2(400.0, 275.0);
+const DEFAULT_SIZE: egui::Vec2 = vec2(420.0, 600.0);
 const AVATAR_SIZE: f32 = 100.0;
 /// Card views draw their messages with split IDs counted down from here,
 /// so they never share a layout cache with a real split.
@@ -77,6 +78,8 @@ struct Card {
     confirm_block: bool,
     pinned: bool,
     open: bool,
+    /// The size it opened at; the window is only told this once.
+    size: egui::Vec2,
     /// Its own window (`UserInfoPopup` is a top-level window in C++).
     window: crate::popup_viewport::DialogWindow,
 }
@@ -101,6 +104,8 @@ pub struct UserCards {
     cards: Vec<Card>,
     next_id: u64,
     view: ChatView,
+    /// The size the last card was resized to: new cards open at it.
+    size: egui::Vec2,
 }
 
 impl UserCards {
@@ -124,6 +129,7 @@ impl UserCards {
             cards: Vec::new(),
             next_id: 0,
             view,
+            size: DEFAULT_SIZE,
         }
     }
 
@@ -175,6 +181,7 @@ impl UserCards {
             confirm_block: false,
             pinned: false,
             open: true,
+            size: self.size,
             window: crate::popup_viewport::DialogWindow::at_cursor(&self.ctx, vec2(140.0, 100.0)),
         });
     }
@@ -210,7 +217,7 @@ impl UserCards {
                 ctx,
                 ("usercard", card.id),
                 &title,
-                egui::vec2(420.0, 600.0),
+                card.size,
                 egui::vec2(300.0, 250.0),
                 &mut window,
                 |ui| {
@@ -229,6 +236,10 @@ impl UserCards {
                 },
             );
             card.window = window;
+            // Cards open at the size the last one was resized to.
+            if let Some(size) = shown.size.filter(|s| s.x >= 100.0 && s.y >= 100.0) {
+                self.size = size;
+            }
             // The notes editor, in a window of its own.
             let editing_notes = card.notes_dialog.is_some();
             let card_id = card.id;
