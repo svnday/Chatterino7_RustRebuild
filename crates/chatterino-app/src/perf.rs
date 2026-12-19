@@ -108,13 +108,26 @@ fn build_line() -> String {
     )
 }
 
+/// A log longer than this starts over when the app starts; a shorter one
+/// is added to, so a restart (an update, a crash, the computer rebooting)
+/// doesn't lose what came before. A line every 5 seconds is about 7 MB a
+/// day.
+const MAX_LOG_BYTES: u64 = 32 * 1024 * 1024;
+
 fn create(path: &std::path::Path) -> Option<File> {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    match File::create(path) {
+    let long = std::fs::metadata(path).is_ok_and(|m| m.len() > MAX_LOG_BYTES);
+    let opened = std::fs::OpenOptions::new()
+        .create(true)
+        .append(!long)
+        .write(true)
+        .truncate(long)
+        .open(path);
+    match opened {
         Ok(mut file) => {
-            // Which build the log is from, as the About page says it.
+            // Which build each run is from, as the About page says it.
             let _ = writeln!(file, "{}", build_line()).and_then(|()| file.flush());
             Some(file)
         }
@@ -326,6 +339,10 @@ mod tests {
         assert_eq!(log.counts.events, 3);
         log.set_enabled(false, || None);
         assert!(!log.enabled());
+        // Turning it on again (or the next start) adds to the log.
+        log.set_enabled(true, || Some(path.clone()));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(text.matches("# Rusterino ").count(), 2, "{text}");
         let _ = std::fs::remove_file(path);
     }
 
