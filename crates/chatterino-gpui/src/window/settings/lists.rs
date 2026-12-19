@@ -8,7 +8,9 @@
 
 use chatterino_session::settings_pages::tabs::Tab;
 use chatterino_session::settings_pages::view::PageContext;
-use chatterino_session::settings_pages::{commands, filters, ignores, nicknames, notifications};
+use chatterino_session::settings_pages::{
+    commands, filters, highlights, ignores, nicknames, notifications,
+};
 use chatterino_settings::keys;
 use chatterino_settings::nicknames::Nickname;
 use gpui::{
@@ -65,6 +67,11 @@ impl SettingsWindow {
             TableId::LoggedChannels | TableId::ModerationActions => {
                 return Self::moderation_rows(id, settings);
             }
+            TableId::HighlightBlacklist => Box::new(List {
+                rows: highlights::load(settings).blacklist,
+                new_row: highlights::new_blacklist_user,
+                store: Store::Settings(highlights::store_blacklist),
+            }),
             TableId::Filters => Box::new(List {
                 rows: filters::load(settings),
                 new_row: filters::quick_add_record,

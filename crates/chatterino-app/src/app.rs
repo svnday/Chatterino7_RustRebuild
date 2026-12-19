@@ -1572,7 +1572,7 @@ impl ChatterinoApp {
                     } else {
                         let mut passing = Vec::new();
                         channel.for_each_message(&mut |m| {
-                            if passes_split_filters(
+                            if chatterino_session::split_filters::passes(
                                 records,
                                 &split.filters,
                                 exclude_self,
@@ -3003,7 +3003,7 @@ impl ChatterinoApp {
             let hide_similar = self.session.settings.get(&keys::HIDE_SIMILAR);
             let include = |m: &chatterino_core::Message| {
                 !(hide_similar && m.similar)
-                    && passes_split_filters(
+                    && chatterino_session::split_filters::passes(
                         records,
                         &split.filters,
                         exclude_self,
@@ -3820,38 +3820,6 @@ fn split_channel_name(split: &Split) -> Option<String> {
         "whispers" => Some(WHISPERS_CHANNEL.to_owned()),
         _ => split.twitch_channel().map(Channel::normalize_name),
     }
-}
-
-/// `ChannelView::shouldIncludeMessage`: the split's channel filters, with
-/// the user's own messages let through when "Do not filter my own
-/// messages" is on.
-fn passes_split_filters(
-    records: &[chatterino_core::filters::FilterRecord],
-    filters: &[String],
-    exclude_self: bool,
-    me: Option<&str>,
-    live: bool,
-    m: &chatterino_core::Message,
-) -> bool {
-    if exclude_self
-        && me.is_some_and(|me| {
-            m.sender
-                .login
-                .as_deref()
-                .is_some_and(|l| l.eq_ignore_ascii_case(me))
-        })
-    {
-        return true;
-    }
-    chatterino_core::filters::filter_set_passes(
-        records,
-        filters,
-        &chatterino_core::filters::MessageContext {
-            message: m,
-            channel_live: live,
-            watching: None,
-        },
-    )
 }
 
 #[cfg(test)]

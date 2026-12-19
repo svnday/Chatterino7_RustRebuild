@@ -25,11 +25,14 @@ use gpui::{
 mod menus;
 
 use super::ChatWindow;
+
+/// The widest the connection status in the tab bar gets.
+const STATUS_MAX_WIDTH: f32 = 140.0;
 use super::manage::PromptKind;
 use crate::message::theme_color;
 
 /// The tabs' text size.
-const TAB_FONT_SIZE: f32 = 12.0;
+pub(super) const TAB_FONT_SIZE: f32 = 12.0;
 /// Wheel movement, in pixels, that switches one tab.
 const WHEEL_STEP: f32 = 20.0;
 
@@ -90,8 +93,10 @@ pub(super) struct NotebookView {
     buttons: Vec<AnyElement>,
     /// Which of the buttons is the account button.
     account_button: Option<usize>,
-    /// The window's size.
+    /// The notebook's size (the window's, less the title bar).
     size: (f32, f32),
+    /// Where the notebook starts: below the custom frame's title bar.
+    top: f32,
     show_x: bool,
     show_live: bool,
     compact: bool,
@@ -169,6 +174,21 @@ impl ChatWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Vec<(f32, AnyElement)>, Option<usize>) {
+        // With the custom frame they are in the title bar.
+        if super::title_bar::custom_frame() {
+            return (Vec::new(), None);
+        }
+        self.window_buttons(window, cx)
+    }
+
+    /// The main window's buttons (update, streamer mode, connection
+    /// status, account, settings, "Switch to egui"), each with its width,
+    /// and which is the account button.
+    pub(super) fn window_buttons(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Vec<(f32, AnyElement)>, Option<usize>) {
         let mut buttons = Vec::new();
         if !self.window().main {
             return (buttons, None);
@@ -190,16 +210,22 @@ impl ChatWindow {
         let state = &self.session.state;
         if !state.connected && !state.status.is_empty() {
             let status = state.status.clone();
-            let width = text_width(&status, window) + 16.0;
+            // Capped, so a long error doesn't push the buttons over the
+            // tabs in a narrow window; the full text is its tooltip.
+            let width = (text_width(&status, window) + 16.0).min(STATUS_MAX_WIDTH);
+            let tooltip = SharedString::from(status.clone());
             buttons.push((
                 width,
                 div()
+                    .id("connection-status")
                     .flex()
                     .items_center()
-                    .justify_center()
                     .size_full()
+                    .px(px(8.0))
+                    .overflow_hidden()
                     .text_color(theme_color(self.theme.messages.text_colors.system))
-                    .child(SharedString::from(status))
+                    .tooltip(move |_, cx| super::header::text_tooltip(tooltip.clone(), cx))
+                    .child(div().min_w_0().truncate().child(SharedString::from(status)))
                     .into_any_element(),
             ));
         }
@@ -249,6 +275,11 @@ impl ChatWindow {
                 .into_any_element(),
         ));
         (buttons, account_button)
+    }
+
+    /// Where the account button was drawn, for its popup.
+    pub(super) fn set_account_button_rect(&mut self, rect: Rect) {
+        self.notebook.account_button = Some(rect);
     }
 
     /// Where a popup `width` wide goes under the account button.
@@ -314,7 +345,10 @@ impl ChatWindow {
             .collect();
         let (buttons, account_button) = self.notebook_buttons(window, cx);
         let (button_widths, buttons): (Vec<f32>, Vec<AnyElement>) = buttons.into_iter().unzip();
-        let layout = nl::layout(&nl::LayoutInput {
+        // The custom frame's title bar sits above everything.
+        let top = super::title_bar::title_height();
+        let height = (height - top).max(0.0);
+        let mut layout = nl::layout(&nl::LayoutInput {
             location,
             width,
             height,
@@ -323,6 +357,7 @@ impl ChatWindow {
             show_tabs: !self.notebook.tabs_hidden,
             grow_lines,
         });
+        shift_down(&mut layout, top);
         self.notebook
             .pages
             .insert(uid, point(px(layout.page.x), px(layout.page.y)));
@@ -333,6 +368,7 @@ impl ChatWindow {
             buttons,
             account_button,
             size: (width, height),
+            top,
             show_x,
             show_live,
             compact,
@@ -769,12 +805,30 @@ impl ChatWindow {
 fn strip_rect(view: &NotebookView) -> Rect {
     let page = view.layout.page;
     let (w, h) = view.size;
+    let top = view.top;
     let (right, bottom) = (page.x + page.w, page.y + page.h);
     match view.location {
-        TabLocation::Top => Rect::new(0.0, 0.0, w, page.y),
-        TabLocation::Bottom => Rect::new(0.0, bottom, w, h - bottom),
-        TabLocation::Left => Rect::new(0.0, 0.0, page.x, h),
-        TabLocation::Right => Rect::new(right, 0.0, w - right, h),
+        TabLocation::Top => Rect::new(0.0, top, w, page.y - top),
+        TabLocation::Bottom => Rect::new(0.0, bottom, w, top + h - bottom),
+        TabLocation::Left => Rect::new(0.0, top, page.x, h),
+        TabLocation::Right => Rect::new(right, top, w - right, h),
+    }
+}
+
+/// Moves everything `top` px down (below the title bar).
+fn shift_down(layout: &mut nl::NotebookLayout, top: f32) {
+    if top == 0.0 {
+        return;
+    }
+    let rects = layout
+        .tabs
+        .iter_mut()
+        .chain(layout.add_button.iter_mut())
+        .chain(layout.buttons.iter_mut())
+        .chain(layout.lines.iter_mut())
+        .chain(std::iter::once(&mut layout.page));
+    for rect in rects {
+        rect.y += top;
     }
 }
 

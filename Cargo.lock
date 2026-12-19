@@ -1141,6 +1141,7 @@ dependencies = [
  "chatterino-providers",
  "chatterino-session",
  "chatterino-settings",
+ "chrono",
  "futures-util",
  "gpui",
  "gpui_platform_linux",

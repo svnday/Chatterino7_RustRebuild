@@ -1,0 +1,66 @@
+//! "More messages below" (`ChannelView::goToBottom_`): a bar over the
+//! bottom of a scrolled-up chat; a click goes back to the newest messages
+//! after 180 ms, like C++'s `QTimer::singleShot`.
+
+use std::time::Duration;
+
+use chatterino_core::layout::SplitId;
+use gpui::{Context, FollowMode, div, prelude::*, px, rgba};
+
+use super::ChatWindow;
+
+/// `goToBottom_`'s height, `scale() * 26`.
+const HEIGHT: f32 = 26.0;
+/// The click scrolls after this long.
+const DELAY: Duration = Duration::from_millis(180);
+
+impl ChatWindow {
+    /// The bar, while `split`'s chat isn't showing its newest message.
+    pub(super) fn go_bottom_bar(
+        &self,
+        split: SplitId,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement> {
+        let view = self.splits.get(&split)?;
+        // Scrolling up stops following the tail; the end's position may be
+        // unknown (rows above not measured yet), so only a known "at the
+        // end" hides the bar.
+        if view.list.is_following_tail() || view.list.is_scrolled_to_end() == Some(true) {
+            return None;
+        }
+        Some(
+            div()
+                .id(("go-bottom", split))
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom_0()
+                .h(px(HEIGHT))
+                .flex()
+                .items_center()
+                .justify_center()
+                // `background-color: rgba(0,0,0,0.66); color: #FFF;`
+                .bg(rgba(0x0000_00a8))
+                .hover(|s| s.bg(rgba(0x2020_20c0)))
+                .text_color(rgba(0xffff_ffff))
+                .text_size(px(12.0))
+                .cursor_pointer()
+                .occlude()
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(DELAY).await;
+                        this.update(cx, |this, cx| {
+                            if let Some(view) = this.splits.get(&split) {
+                                view.list.set_follow_mode(FollowMode::Tail);
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                    })
+                    .detach();
+                }))
+                .child("More messages below"),
+        )
+    }
+}

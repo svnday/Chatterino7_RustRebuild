@@ -28,13 +28,6 @@ macro_rules! settings_icon {
     };
 }
 
-/// Tips shown at the top of the page, one picked at launch.
-const TIPS: [&str; 3] = [
-    "Filter highlights are handy for advanced highlights.",
-    "User highlights highlight any message from the given user.",
-    "You can edit a highlight by double-clicking it.",
-];
-
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum HighlightsTab {
     #[default]
@@ -90,25 +83,6 @@ fn type_icon(kind: &Kind) -> egui::ImageSource<'static> {
         Kind::Badge { .. } => button_icon!("shield.svg"),
         Kind::Filter { .. } => settings_icon!("filters.svg"),
         _ => button_icon!("settings-darkMode.svg"),
-    }
-}
-
-/// The `DESCRIPTION` of the types that have one.
-fn description(kind: &Kind) -> Option<&'static str> {
-    match kind {
-        Kind::Filter { .. } => Some(
-            "Filters allow you to create more complex highlights.\n\
-             See wiki.chatterino.com/Filters for more information.",
-        ),
-        Kind::UncategorizedNotification => Some(
-            "Any notification that isn't categorized,\nor too rare to have its own category.\n\
-             Examples include subscription upgrades from Prime subs.",
-        ),
-        Kind::Whispers => Some(
-            "The background color only applies to inline whispers if\nthe \
-             \"Show Twitch whispers inline\" setting is enabled.",
-        ),
-        _ => None,
     }
 }
 
@@ -720,33 +694,4 @@ fn outcome_rows(ui: &mut egui::Ui, h: &mut Highlight) {
         crate::sound::play(&sound);
     }
     ui.end_row();
-}
-
-/// `QUrl::fileName`.
-fn file_name(url: &str) -> String {
-    url.rsplit(['/', '\\']).next().unwrap_or(url).to_owned()
-}
-
-/// `QUrl::fromLocalFile(..).toString()`.
-fn file_url(path: &std::path::Path) -> String {
-    let p = path.to_string_lossy().replace('\\', "/");
-    if p.starts_with('/') {
-        format!("file://{p}")
-    } else {
-        format!("file:///{p}")
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sound_urls() {
-        assert_eq!(
-            file_url(std::path::Path::new("C:\\a\\ping.wav")),
-            "file:///C:/a/ping.wav"
-        );
-        assert_eq!(file_name("file:///C:/a/ping.wav"), "ping.wav");
-    }
 }

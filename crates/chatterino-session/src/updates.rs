@@ -30,8 +30,18 @@ use crate::Repaint;
 pub const REPO_URL: &str = "https://github.com/svnday/rusterino";
 const STABLE_INFO_URL: &str =
     "https://github.com/svnday/rusterino/releases/latest/download/update.json";
-const BETA_INFO_URL: &str =
-    "https://github.com/svnday/rusterino/releases/download/nightly/update.json";
+/// The release tag the beta channel follows: `nightly`, or another rolling
+/// pre-release a test build was made for (the `gpui-prebeta` workflow sets
+/// `RUSTERINO_BETA_TAG=gpui-prebeta`, so those builds update from their own
+/// release and never from or to `nightly`).
+const BETA_TAG: &str = match option_env!("RUSTERINO_BETA_TAG") {
+    Some(tag) => tag,
+    None => "nightly",
+};
+
+fn beta_info_url() -> String {
+    format!("{REPO_URL}/releases/download/{BETA_TAG}/update.json")
+}
 /// Until this time (2026-12-26 01:30 UTC, a week after 0.1.1), the app
 /// looks again every hour so testers get fixes quickly; after it,
 /// every 6 hours (Julian's call).
@@ -280,7 +290,11 @@ fn info_url(beta: bool) -> String {
     {
         return url;
     }
-    (if beta { BETA_INFO_URL } else { STABLE_INFO_URL }).to_owned()
+    if beta {
+        beta_info_url()
+    } else {
+        STABLE_INFO_URL.to_owned()
+    }
 }
 
 /// `Updates::checkForUpdates`.
@@ -441,7 +455,7 @@ pub fn status_text(snap: &Snapshot) -> String {
 /// The release page of the channel `online` came from.
 fn release_page(online: Option<&OnlineVersion>) -> String {
     match online {
-        Some(o) if o.nightly => format!("{REPO_URL}/releases/tag/nightly"),
+        Some(o) if o.nightly => format!("{REPO_URL}/releases/tag/{BETA_TAG}"),
         _ => format!("{REPO_URL}/releases/latest"),
     }
 }

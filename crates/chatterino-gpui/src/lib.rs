@@ -6,6 +6,7 @@
 //! yet (settings, most popups) needs the egui renderer;
 //! "Switch to egui" in the tab bar restarts into it.
 
+mod animation;
 mod edit;
 mod images;
 mod input;

@@ -86,6 +86,14 @@ impl ChatWindow {
         })
     }
 
+    /// Whether `channel` is live, for `hideMessageTimestampsWhenLive`.
+    pub(super) fn channel_live(&self, channel: &str) -> bool {
+        self.session
+            .state
+            .channel(channel)
+            .is_some_and(|c| c.live.status.live)
+    }
+
     /// Whether `split` is in moderation mode (`Split::moderationMode`).
     pub(super) fn split_moderation(&self, split: SplitId) -> bool {
         self.session
@@ -202,6 +210,11 @@ impl ChatWindow {
                 cx.notify();
             }
             ChatAction::JumpToChannel(name) => self.jump_to_channel(&name, cx),
+            ChatAction::GoToMessage { message_id } => {
+                if let Some(channel) = self.split_channel_name(split) {
+                    self.go_to_message(split, &channel, &message_id, cx);
+                }
+            }
             ChatAction::Mention(user) => {
                 if let Some(entry) = self.inputs.get(&split) {
                     entry.input.update(cx, |input, cx| {

@@ -9,6 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+chrono.workspace = true
 chatterino-core.workspace = true
 chatterino-providers.workspace = true
 chatterino-session.workspace = true
@@ -16,6 +17,7 @@ chatterino-settings.workspace = true
 futures-util.workspace = true
 gpui.workspace = true
 image.workspace = true
+memory-stats = "1"
 reqwest.workspace = true
 tokio.workspace = true
 tracing.workspace = true

@@ -17,10 +17,11 @@ use chatterino_settings::hotkeys::Category;
 use chatterino_settings::keys;
 use eframe::egui;
 
-use super::{ChatterinoApp, passes_split_filters, split_channel_name};
+use super::{ChatterinoApp, split_channel_name};
 use crate::chat_view::ChatView;
 use crate::popup_viewport::DialogWindow;
 use crate::window_hotkeys::{self, WindowAction};
+use chatterino_session::split_filters::passes as passes_split_filters;
 
 /// How long the outline and close button stay after the mouse stopped
 /// moving (`shortInteraction_`).

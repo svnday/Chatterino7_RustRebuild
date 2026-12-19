@@ -73,6 +73,24 @@ impl Images {
         }
     }
 
+    /// How many images are ready, loading and failed, and the encoded
+    /// bytes of the ready ones (GPUI decodes them itself), for the
+    /// performance log.
+    pub fn stats(&self) -> [usize; 4] {
+        let mut out = [0; 4];
+        for entry in self.entries.values() {
+            match entry {
+                Entry::Ready(loaded, _) => {
+                    out[0] += 1;
+                    out[3] += loaded.image.bytes.len();
+                }
+                Entry::Loading => out[1] += 1,
+                Entry::Failed(_) => out[2] += 1,
+            }
+        }
+        out
+    }
+
     /// The image at `url`; asking starts the download.
     pub fn get(&mut self, url: &str) -> Lookup {
         match self.entries.get_mut(url) {

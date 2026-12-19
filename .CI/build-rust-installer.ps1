@@ -34,6 +34,9 @@ else {
     $defines = "/DIS_NIGHTLY=1";
     $baseName = "Rusterino.Nightly";
 }
+# A separate rolling test release (the gpui-prebeta workflow): its own
+# asset names and its own tag in update.json.
+if ($Env:RUSTERINO_BASE_NAME) { $baseName = $Env:RUSTERINO_BASE_NAME }
 
 # Portable: the same files, with `portable` in `modes` (common/Modes.cpp).
 $portable = "ChatterinoRust-portable";
@@ -58,6 +61,7 @@ $repo = if ($Env:GITHUB_REPOSITORY) { $Env:GITHUB_REPOSITORY } else { "svnday/ru
 $tag = if ($isTagged) {
     if ($Env:GITHUB_REF_NAME) { $Env:GITHUB_REF_NAME } else { git describe --tags --exact-match --match 'rust-v*' }
 }
+elseif ($Env:RUSTERINO_BETA_TAG) { $Env:RUSTERINO_BETA_TAG }
 else { "nightly" };
 $download = "https://github.com/$repo/releases/download/$tag";
 $commit = (git rev-parse HEAD).Trim();

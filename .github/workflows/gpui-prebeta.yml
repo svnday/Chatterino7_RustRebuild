@@ -1,0 +1,119 @@
+name: GPUI pre-beta
+
+# Windows builds of the `gpui-prebeta` branch (GPUI renderer work that is
+# not ready for the beta channel). Every push to that branch and manual
+# runs publish them to the rolling `gpui-prebeta-build` pre-release, with
+# their own file names (Rusterino.GPUI.PreBeta.*). This never touches the
+# `nightly` tag or a stable release, and builds of master never look here:
+# only these builds, compiled with RUSTERINO_BETA_TAG, update from this
+# release when "Receive beta updates" is on.
+
+on:
+  push:
+    branches: [gpui-prebeta]
+    paths:
+      [
+        "Cargo.toml",
+        "Cargo.lock",
+        "crates/**",
+        "resources/**",
+        "rust-toolchain.toml",
+        ".CI/*rust*",
+        ".github/workflows/gpui-prebeta.yml",
+      ]
+  workflow_dispatch:
+
+concurrency:
+  group: gpui-prebeta
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_TAG: gpui-prebeta-build
+
+jobs:
+  windows:
+    # Only ever from the pre-beta branch, so a manual run on master can't
+    # publish here.
+    if: github.ref == 'refs/heads/gpui-prebeta'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+      CHATTERINO_WINDOWS_RESOURCES: "1"
+      RUSTERINO_BETA_TAG: gpui-prebeta-build
+      RUSTERINO_BASE_NAME: Rusterino.GPUI.PreBeta
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: gpui-prebeta
+      - run: cargo build --release -p chatterino-app
+      - name: Stage files
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ChatterinoRust | Out-Null
+          Copy-Item target/release/rusterino.exe ChatterinoRust/
+          Copy-Item LICENSE ChatterinoRust/LICENSE.txt
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ISCC -ErrorAction SilentlyContinue)) {
+            choco install innosetup --no-progress -y
+            "C:\Program Files (x86)\Inno Setup 6" >> $Env:GITHUB_PATH
+          }
+      - name: Build installer and portable zip
+        id: package
+        shell: pwsh
+        run: .CI/build-rust-installer.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rusterino-gpui-prebeta-windows-x64
+          path: |
+            ${{ steps.package.outputs.BASE_NAME }}.Installer.exe
+            ${{ steps.package.outputs.BASE_NAME }}.Portable.zip
+            update.json
+      - name: Publish the pre-beta release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_NAME: ${{ steps.package.outputs.BASE_NAME }}
+        run: |
+          $sha = git rev-parse HEAD
+          $short = git rev-parse --short HEAD
+          $date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'")
+          $notes = @"
+          Automatic Windows build of the ``gpui-prebeta`` branch at $short ($date): **GPUI renderer test builds**, before they reach the beta channel. Untested, may be broken.
+
+          - **``$Env:BASE_NAME.Portable.zip``**: recommended for testing. Extract it and run ``rusterino.exe``; settings stay inside that folder, so your normal install is untouched.
+          - **``$Env:BASE_NAME.Installer.exe``**: installs over your normal Rusterino (same app, same settings in ``%APPDATA%\Rusterino``).
+
+          Turn on the GPUI renderer in **Settings > General > Advanced > Renderer** (the app restarts). With **Receive beta updates** on, these builds update from this pre-release only, never from ``nightly``.
+          "@
+
+          $current = git rev-parse -q --verify "refs/tags/$Env:RELEASE_TAG^{commit}"
+          if ($current) {
+            git merge-base --is-ancestor $current $sha
+            if ($LASTEXITCODE -ne 0) {
+              Write-Output "$Env:RELEASE_TAG ($current) is newer than $sha; not publishing."
+              exit 0
+            }
+          }
+
+          gh release view $Env:RELEASE_TAG *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $Env:RELEASE_TAG --target $sha --prerelease --latest=false --title "GPUI pre-beta ($short)" --notes $notes
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          gh release upload $Env:RELEASE_TAG "$Env:BASE_NAME.Installer.exe" "$Env:BASE_NAME.Portable.zip" --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release upload $Env:RELEASE_TAG update.json --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release edit $Env:RELEASE_TAG --prerelease --latest=false --title "GPUI pre-beta ($short)" --notes $notes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh api -X PATCH "repos/$Env:GITHUB_REPOSITORY/git/refs/tags/$Env:RELEASE_TAG" -f sha=$sha -F force=true --silent
+          exit $LASTEXITCODE

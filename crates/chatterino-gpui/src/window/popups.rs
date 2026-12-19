@@ -118,15 +118,20 @@ impl ChatWindow {
     ) -> gpui::Div {
         self.open_popups(cx);
         self.windows.current = Some(uid.0);
+        let started = self.perf.draw_start();
         let contents = self.window_contents(window, cx);
+        self.perf.drawn(started);
         self.windows.current = self.windows.selected;
         let id = uid.0;
         let follow = self.follow_mouse(id, cx);
+        let title_bar = self.title_bar(window, cx);
         div()
             .size_full()
             .capture_any_mouse_down(cx.listener(move |this, _, _, _| this.select_window(id)))
             .capture_key_down(cx.listener(move |this, _, _, _| this.select_window(id)))
             .child(contents)
+            // Over the contents' top, which the notebook leaves free.
+            .children(title_bar.map(|bar| bar.absolute().top_0().left_0()))
             .children(follow)
     }
 
@@ -415,10 +420,7 @@ fn window_options(
     WindowOptions {
         window_bounds: Some(window_bounds),
         window_min_size: Some(size(px(min.0), px(min.1))),
-        titlebar: Some(gpui::TitlebarOptions {
-            title: Some(crate::WINDOW_TITLE.into()),
-            ..Default::default()
-        }),
+        titlebar: Some(super::title_bar::titlebar(crate::WINDOW_TITLE)),
         kind: if top_most {
             gpui::WindowKind::Floating
         } else {

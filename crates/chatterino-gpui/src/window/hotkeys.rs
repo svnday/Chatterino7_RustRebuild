@@ -275,13 +275,17 @@ impl ChatWindow {
             },
             WindowAction::OpenQuickSwitcher => self.open_quick_switcher(cx),
             WindowAction::OpenFollowedChannels => self.open_followed_channels(cx),
-            // Not in the GPUI renderer yet, or nothing to do here.
-            WindowAction::HistoryBack
-            | WindowAction::HistoryForward
-            | WindowAction::SetTabVisibility(_)
-            | WindowAction::OpenSettings
-            | WindowAction::Zoom(_)
-            | WindowAction::ReopenSplit => {
+            WindowAction::HistoryBack => self.select_tab_history(false, cx),
+            WindowAction::HistoryForward => self.select_tab_history(true, cx),
+            WindowAction::SetTabVisibility(arg) => self.tab_visibility_hotkey(arg.as_deref(), cx),
+            WindowAction::OpenSettings => {
+                self.open_settings(
+                    chatterino_session::settings_pages::tabs::Preference::None,
+                    cx,
+                );
+            }
+            // Not in the GPUI renderer yet (egui has neither either).
+            WindowAction::Zoom(_) | WindowAction::ReopenSplit => {
                 if let Some(id) = split {
                     self.split_notice(id, "This isn't in the GPUI renderer yet: switch to egui.");
                 }

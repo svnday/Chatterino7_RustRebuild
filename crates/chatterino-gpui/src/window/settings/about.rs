@@ -80,6 +80,44 @@ impl SettingsWindow {
             });
         }
 
+        // Not in C++ (it only has the tab bar button), as in egui: the
+        // updater's state, and a way to look again.
+        {
+            use chatterino_session::updates::{self, Status};
+            let snap = updates::snapshot();
+            let text = updates::status_text(&snap).replace("\n\n", " ");
+            let (label, install) = match snap.status {
+                Status::UpdateAvailable => (Some("Install"), true),
+                Status::Searching | Status::Downloading => (None, false),
+                _ => (Some("Check for updates"), false),
+            };
+            version = version.child(
+                div()
+                    .mt(px(4.0))
+                    .flex()
+                    .gap(px(8.0))
+                    .when(!text.is_empty(), |d| {
+                        d.child(div().text_color(color(TEXT)).child(text))
+                    })
+                    .children(label.map(|label| {
+                        div()
+                            .id("about-update")
+                            .text_color(color(LINK))
+                            .cursor_pointer()
+                            .hover(|s| s.underline())
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                if install {
+                                    updates::install();
+                                } else {
+                                    updates::recheck();
+                                }
+                                cx.notify();
+                            }))
+                            .child(label)
+                    })),
+            );
+        }
+
         let mut about = div().flex().flex_col();
         for (i, line) in about_lines().iter().enumerate() {
             about = about.child(rich_text(("about", i), line, TEXT));

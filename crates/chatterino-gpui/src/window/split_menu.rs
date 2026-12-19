@@ -320,21 +320,31 @@ impl ChatWindow {
                     self.sync_views(cx);
                 }
             }
-            SplitCommand::ExplainMoving | SplitCommand::ExplainSplitting => {
-                self.split_notice(
-                    id,
-                    "Moving and adding splits by dragging needs egui for now.",
-                );
-            }
+            // GPUI moves splits by dragging their header, without
+            // egui's <Ctrl+Alt> mode.
+            SplitCommand::ExplainMoving => self.confirm(
+                "Moving",
+                "Drag a split by its header to move it to another place in the tab \
+                 or into another window.",
+                vec![super::confirm::cancel("OK")],
+                cx,
+            ),
+            SplitCommand::ExplainSplitting => self.confirm(
+                "Splitting",
+                "Drag a split by its header onto an edge of another split to put them \
+                 side by side or above each other.",
+                vec![super::confirm::cancel("OK")],
+                cx,
+            ),
             SplitCommand::Search => self.open_search(Some(id), cx),
             SplitCommand::ChatterList => self.open_chatter_list(id, cx),
             SplitCommand::FollowedChannels => self.open_followed_channels(cx),
             SplitCommand::Popup => self.popup_split_window(id),
-            SplitCommand::PopupOverlay
-            | SplitCommand::ToggleOverlayInertia(_)
-            | SplitCommand::SetFilters => {
-                self.split_notice(id, "This isn't in the GPUI renderer yet: switch to egui.");
+            SplitCommand::PopupOverlay => self.show_overlay(id, cx),
+            SplitCommand::ToggleOverlayInertia(arg) => {
+                self.toggle_overlay_inertia(id, arg.as_deref(), cx);
             }
+            SplitCommand::SetFilters => self.open_filter_picker(id, cx),
         }
     }
 

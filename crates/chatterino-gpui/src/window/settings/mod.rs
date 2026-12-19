@@ -13,6 +13,8 @@ mod accounts;
 mod choice;
 mod commands;
 mod font;
+mod highlights;
+mod hotkeys;
 mod lists;
 mod moderation;
 mod rows;
@@ -33,9 +35,8 @@ use chatterino_session::settings_pages::{
 use chatterino_settings::enums::Renderer;
 use chatterino_settings::{Settings, keys};
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, Focusable, KeyDownEvent, SharedString,
-    Subscription, WeakEntity, Window, WindowBounds, WindowHandle, WindowOptions, div, prelude::*,
-    px, size,
+    App, AppContext as _, Bounds, Context, Entity, Focusable, KeyDownEvent, Subscription,
+    WeakEntity, Window, WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, size,
 };
 
 use self::widgets::{color, *};
@@ -72,6 +73,10 @@ pub(super) struct SettingsWindow {
     c1_commands: Option<std::path::PathBuf>,
     /// The open filter creator (Filters page, Add).
     filter_creator: Option<commands::FilterCreator>,
+    /// The Highlights page's selection and open dialog.
+    highlights: highlights::HighlightsState,
+    /// The Hotkeys page's list, selection and open dialog.
+    hotkeys: hotkeys::HotkeysState,
     /// The Moderation and Plugins pages' state.
     moderation: moderation::ModerationState,
     /// The license shown over the About page.
@@ -259,6 +264,8 @@ impl SettingsWindow {
             c1_commands: chatterino_session::settings_pages::commands::c1_settings_path()
                 .filter(|p| p.exists()),
             filter_creator: None,
+            highlights: highlights::HighlightsState::default(),
+            hotkeys: hotkeys::HotkeysState::default(),
             moderation: moderation::ModerationState::default(),
             choice: choice::ChoiceState::default(),
             license: None,
@@ -355,7 +362,11 @@ impl SettingsWindow {
     /// Escape closes the innermost open thing: a list, a dialog over
     /// the settings, or the settings (as Cancel).
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.close_choice(cx) || self.close_filter_creator_layer(cx) {
+        if self.close_choice(cx)
+            || self.close_highlight_dialog(cx)
+            || self.close_hotkeys_dialog(cx)
+            || self.close_filter_creator_layer(cx)
+        {
         } else if self.license.is_some() {
             self.license = None;
             cx.notify();
@@ -388,9 +399,10 @@ impl SettingsWindow {
                 &commands_model::SEARCHED,
             ),
             Tab::LiveNotifications => notifications::filter(query),
+            Tab::Hotkeys => self.hotkeys_match(query),
             Tab::About => query.is_empty(),
-            // Not in the GPUI renderer yet: matched by name only.
-            _ => false,
+            // Matched by name only.
+            Tab::Highlights | Tab::Ignores => false,
         }
     }
 
@@ -462,24 +474,13 @@ impl SettingsWindow {
             Tab::Nicknames => self.nicknames_page(cx),
             Tab::Commands => self.commands_page(cx),
             Tab::Filters => self.filters_page(cx),
+            Tab::Highlights => self.highlights_page(cx),
+            Tab::Hotkeys => self.hotkeys_page(cx),
             Tab::Moderation => self.moderation_page(window, cx),
             Tab::Plugins => self.plugins_page(cx),
             Tab::About => self.about_page(page_ctx, cx),
             Tab::Ignores => self.ignores_page(page_ctx, window, cx),
             Tab::LiveNotifications => self.notifications_page(page_ctx, window, cx),
-            other => {
-                let name = TABS
-                    .iter()
-                    .find(|t| t.tab == other)
-                    .map_or("This", |t| t.name);
-                div()
-                    .p(px(12.0))
-                    .text_color(color(DESCRIPTION))
-                    .child(SharedString::from(format!(
-                        "The {name} page isn't in the GPUI renderer yet. Switch to egui to change these settings."
-                    )))
-                    .into_any_element()
-            }
         }
     }
 }
@@ -500,6 +501,7 @@ impl Render for SettingsWindow {
             window.remove_window();
             return div();
         };
+        self.ensure_hotkeys(cx);
         let (visible, page_ctx) = {
             let chat = chat.read(cx);
             let visible: Vec<bool> = TABS
@@ -593,6 +595,8 @@ impl Render for SettingsWindow {
             )
             .children(self.font_overlay(cx))
             .children(self.filter_creator_overlay(cx))
+            .children(self.highlight_dialog_overlay(cx))
+            .children(self.hotkeys_overlay(cx))
             .children(self.license_overlay(cx))
     }
 }

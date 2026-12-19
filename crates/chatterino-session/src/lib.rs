@@ -22,6 +22,7 @@ pub mod room_modes;
 mod session;
 pub mod settings_pages;
 pub mod sound;
+pub mod split_filters;
 pub mod split_menu;
 pub mod streamer_mode;
 pub mod streamlink;

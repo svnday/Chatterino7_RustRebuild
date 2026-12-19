@@ -363,7 +363,7 @@ impl ChatWindow {
     ) -> AnyElement {
         let url = format!("https://twitch.tv/{channel}");
         let player = format!("https://player.twitch.tv/?channel={channel}&parent=twitch.tv");
-        let items = [
+        let mut items = vec![
             Some(("Open link", RowAction::OpenLink(url.clone()))),
             Some(("Copy link", RowAction::CopyLink(url))),
             None,
@@ -379,6 +379,17 @@ impl ChatWindow {
                 RowAction::Streamlink(channel.to_owned()),
             )),
         ];
+        // Only with a `customURIScheme`.
+        if let Some(url) = chatterino_session::toasts::reaction_url(
+            chatterino_settings::enums::ToastReaction::OpenInCustomPlayer,
+            channel,
+            &self
+                .session
+                .settings
+                .get(&chatterino_settings::keys::CUSTOM_URI_SCHEME),
+        ) {
+            items.push(Some(("Open in custom player", RowAction::OpenLink(url))));
+        }
         let border = theme_color(self.theme.splits.header.border);
         let hover = theme_color(self.theme.messages.selection);
         let panel = items.into_iter().enumerate().fold(

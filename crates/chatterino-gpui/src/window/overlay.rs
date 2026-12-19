@@ -37,6 +37,9 @@ const SIZE: (f32, f32) = (300.0, 500.0);
 #[derive(Default)]
 pub(super) struct Overlays {
     open: Vec<Overlay>,
+    /// The mouse on screen as of the last frame drawn, where a new
+    /// overlay opens (menu entries and hotkeys have no `Window` at hand).
+    pointer: Option<Point<Pixels>>,
 }
 
 struct Overlay {
@@ -63,10 +66,14 @@ impl Overlay {
 }
 
 impl ChatWindow {
+    /// Remembers where the mouse is on screen, for [`Self::show_overlay`].
+    pub(super) fn note_pointer(&mut self, window: &Window) {
+        self.overlays.pointer = Some(window.bounds().origin + window.mouse_position());
+    }
+
     /// `Split::showOverlayWindow`: opens the split's overlay under the
     /// mouse, or brings it to the front.
-    #[expect(dead_code, reason = "opened from the split menu and its hotkey")]
-    pub(super) fn show_overlay(&mut self, split: SplitId, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn show_overlay(&mut self, split: SplitId, cx: &mut Context<Self>) {
         if let Some(overlay) = self.overlays.open.iter().find(|o| o.split == split) {
             if let Some(handle) = overlay.handle {
                 handle
@@ -79,8 +86,8 @@ impl ChatWindow {
             return;
         };
         // Centered on the mouse (`move(QCursor::pos() - rect().center())`).
-        let origin = window.bounds().origin + window.mouse_position()
-            - point(px(SIZE.0 / 2.0), px(SIZE.1 / 2.0));
+        let pointer = self.overlays.pointer.unwrap_or(point(px(400.0), px(400.0)));
+        let origin = pointer - point(px(SIZE.0 / 2.0), px(SIZE.1 / 2.0));
         let min = 2.0 * rules::BORDER + 10.0;
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -147,7 +154,6 @@ impl ChatWindow {
     }
 
     /// The `toggleOverlayInertia` split hotkey (`Split::addShortcuts`).
-    #[expect(dead_code, reason = "called by the split hotkeys")]
     pub(super) fn toggle_overlay_inertia(
         &mut self,
         split: SplitId,
@@ -279,17 +285,27 @@ impl ChatWindow {
         };
         // The channel follows the split while it lives (`IndirectChannel`);
         // the overlay goes with it.
-        let Some(split_now) = self.find_split(split) else {
+        let Some(split_now) = self.find_split(split).cloned() else {
             self.overlay_closed(split, cx);
             cx.defer_in(window, |_, window, _| window.remove_window());
             return div();
         };
-        if let Some(name) = split_channel_name(split_now) {
+        if let Some(name) = split_channel_name(&split_now) {
             self.overlays.open[index].channel = name;
         }
         let channel = self.overlays.open[index].channel.clone();
         if let Some(state) = self.session.state.channel(&channel) {
-            self.overlays.open[index].view.sync(state);
+            // The split's filters apply to its overlay too.
+            let me = self.session.account.as_ref().map(|a| a.login.as_str());
+            let filter = super::split_filters::split_filter(
+                &self.split_filters,
+                &self.session.settings,
+                me,
+                self.applied.unwrap_or(0),
+                &split_now,
+                state.live.status.live,
+            );
+            self.overlays.open[index].view.sync(state, Some(&filter));
         }
         let overlay = &self.overlays.open[index];
         let theme = &self.theme.overlay_messages;

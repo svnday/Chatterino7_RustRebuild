@@ -297,10 +297,13 @@ impl ChatWindow {
         let on_action = Self::on_action(split, cx);
         // The same items the split draws, moderation buttons included.
         let moderation = self.split_moderation(split);
+        let live = self.channel_live(&channel_name);
         let style = match &self.moderation_style {
             Some(style) if moderation => style,
             _ => &self.style,
-        };
+        }
+        .for_channel(live);
+        let style = &*style;
         let view = self.splits.get(&split)?;
         let channel = self.session.state.channel(&channel_name)?;
         let mut lines = Vec::new();

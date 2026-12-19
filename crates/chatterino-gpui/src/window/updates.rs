@@ -106,8 +106,17 @@ impl ChatWindow {
             } else {
                 STREAMER_DARK.clone()
             };
-            // C++ opens the streamer mode settings: those are in egui.
-            out.push(button("streamer-mode", image, "Streamer Mode").into_any_element());
+            // `onStreamerModeClicked`: the streamer mode settings.
+            out.push(
+                button("streamer-mode", image, "Streamer Mode")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open_settings(
+                            chatterino_session::settings_pages::tabs::Preference::StreamerMode,
+                            cx,
+                        );
+                    }))
+                    .into_any_element(),
+            );
         }
         out
     }

@@ -443,6 +443,34 @@ impl ChatWindow {
 
     /// The "Tab visibility" entries (and later the `setTabVisibility`
     /// hotkey).
+    /// The `setTabVisibility` hotkey: `on`, `off`, `toggle` (the
+    /// default) or `liveOnly`.
+    pub(in crate::window) fn tab_visibility_hotkey(
+        &mut self,
+        arg: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let choice = match arg.unwrap_or("toggle") {
+            "on" => VisibilityChoice::All,
+            "off" => VisibilityChoice::Hidden,
+            "liveOnly" => VisibilityChoice::LiveOnly,
+            // SplitNotebook::toggleTabVisibility.
+            "toggle" if self.notebook.tabs_hidden => VisibilityChoice::All,
+            "toggle" => VisibilityChoice::Hidden,
+            "toggleLiveOnly" => {
+                tracing::warn!("toggleLiveOnly is no longer a valid argument for setTabVisibility");
+                return;
+            }
+            other => {
+                tracing::warn!(
+                    "Invalid argument for setTabVisibility hotkey: {other}. Use \"on\", \"off\", \"toggle\", or \"liveOnly\"."
+                );
+                return;
+            }
+        };
+        self.set_tab_visibility(choice, cx);
+    }
+
     fn set_tab_visibility(&mut self, choice: VisibilityChoice, cx: &mut Context<Self>) {
         let hide = choice == VisibilityChoice::Hidden;
         self.session.settings.set(

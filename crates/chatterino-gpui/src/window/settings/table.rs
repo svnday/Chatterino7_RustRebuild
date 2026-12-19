@@ -32,6 +32,7 @@ pub(super) enum TableId {
     Filters,
     LoggedChannels,
     ModerationActions,
+    HighlightBlacklist,
 }
 
 /// A table's state that outlives a frame.
