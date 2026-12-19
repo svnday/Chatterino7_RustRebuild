@@ -2601,13 +2601,6 @@ impl ChatterinoApp {
             egui::Stroke::new(1.0, rgba(header_border)),
             egui::StrokeKind::Inside,
         );
-        ui.painter().text(
-            header.center(),
-            Align2::CENTER_CENTER,
-            &title,
-            FontId::proportional(13.0),
-            rgba(header_text),
-        );
         let title_response = ui.interact(
             header,
             ui.scope_id().with(("split-title", id)),
@@ -2775,6 +2768,33 @@ impl ChatterinoApp {
         }
         if let (Some(mode), Some(name)) = (room_mode, channel_name.as_deref()) {
             self.room_mode_picked(id, name, mode);
+        }
+        // The title goes in what the buttons leave of the header, so it
+        // never runs under them at a large zoom: centered when it fits,
+        // otherwise cut with an ellipsis.
+        {
+            let right = header_ui.min_rect().min.x.min(header.max.x) - 4.0;
+            let area = egui::Rect::from_min_max(
+                egui::pos2(header.min.x + 6.0, header.min.y),
+                egui::pos2(right.max(header.min.x + 6.0), header.max.y),
+            );
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                title.clone(),
+                FontId::proportional(13.0),
+                rgba(header_text),
+            );
+            job.wrap.max_width = area.width();
+            job.wrap.max_rows = 1;
+            job.wrap.break_anywhere = true;
+            job.wrap.overflow_character = Some('\u{2026}');
+            let galley = ui.painter().layout_job(job);
+            // Centered on the header when that leaves room, else on the gap.
+            let mut x = header.center().x - galley.size().x / 2.0;
+            x = x.clamp(area.min.x, (area.max.x - galley.size().x).max(area.min.x));
+            let pos = egui::pos2(x, header.center().y - galley.size().y / 2.0);
+            ui.painter()
+                .with_clip_rect(area)
+                .galley(pos, galley, rgba(header_text));
         }
         if pin_toggled && let Some(banner) = self.pinned_banners.get_mut(&id) {
             banner.toggle();

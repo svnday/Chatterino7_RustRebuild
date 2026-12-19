@@ -95,6 +95,8 @@ pub struct Shown {
     /// It lost the focus to another window (`focusOutEvent`), for the
     /// "close when it loses focus" settings.
     pub focus_lost: bool,
+    /// The window's inner size in points, for dialogs that keep their size.
+    pub size: Option<egui::Vec2>,
 }
 
 impl Shown {
@@ -141,11 +143,12 @@ pub fn show(
         }
         egui::CentralPanel::default().show(ui, |ui| add(ui));
         let menu_open = ui.ctx().any_popup_open();
-        let (close_requested, escape, focused) = ui.input(|i| {
+        let (close_requested, escape, focused, size) = ui.input(|i| {
             (
                 i.viewport().close_requested(),
                 i.key_pressed(egui::Key::Escape),
                 i.viewport().focused,
+                i.viewport().inner_rect.map(|r| r.size()),
             )
         });
         state.place(ui.ctx());
@@ -160,6 +163,7 @@ pub fn show(
             close_requested,
             escape: escape && !menu_open && focused != Some(false),
             focus_lost,
+            size,
         }
     })
 }

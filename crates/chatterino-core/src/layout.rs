@@ -209,7 +209,13 @@ impl SplitTree {
                 Some(m) if s.kind == "multi" => {
                     multi_channel::channel_name(m.children.iter().map(String::as_str), true)
                 }
-                _ => s.channel.clone(),
+                _ => match s.kind.as_str() {
+                    "mentions" => "Mentions".to_owned(),
+                    "automod" => "AutoMod".to_owned(),
+                    "live" => "Live".to_owned(),
+                    "whispers" => "Whispers".to_owned(),
+                    _ => s.channel.clone(),
+                },
             })
             .filter(|c| !c.is_empty())
             .collect();
@@ -1060,6 +1066,14 @@ mod tests {
     }
 
     #[test]
+    fn special_splits_name_their_tab() {
+        let text = r#"{"windows":[{"type":"main","tabs":[{"splits2":{"type":"split","data":{"type":"mentions"}}}]}]}"#;
+        let mut ids = Ids::default();
+        let layout = WindowLayout::parse(text, &mut ids).unwrap();
+        assert_eq!(layout.windows[0].tabs[0].title(), "Mentions");
+    }
+
+    #[test]
     fn reads_and_writes_chatterino_layouts() {
         let text = r#"{"windows":[{"type":"main","x":10,"y":20,"width":800,"height":600,
             "emotePopup":{"x":0,"y":0,"width":300,"height":500},
@@ -1082,7 +1096,7 @@ mod tests {
         let w = &layout.windows[0];
         assert_eq!(w.geometry, Some([10, 20, 800, 600]));
         assert!(w.extra.contains_key("emotePopup"));
-        assert_eq!(w.tabs[0].title(), "forsen, pajlada");
+        assert_eq!(w.tabs[0].title(), "forsen, Mentions, pajlada");
         assert!(w.tabs[0].selected);
         assert_eq!(w.tabs[1].title(), "Mine");
         let splits = w.tabs[0].splits.splits();
