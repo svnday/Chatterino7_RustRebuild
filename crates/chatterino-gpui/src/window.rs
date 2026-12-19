@@ -29,6 +29,7 @@ mod split_drag;
 mod split_filters;
 mod split_menu;
 mod streamlink;
+mod tab_highlights;
 mod tab_history;
 mod title_bar;
 mod typing;
@@ -220,6 +221,7 @@ pub struct ChatWindow {
     overlays: overlay::Overlays,
     split_filters: split_filters::SplitFilters,
     perf: perf::PerfLog,
+    tab_highlights: chatterino_core::tab_highlight::TabHighlights,
     focus_prompt: bool,
     tab_visits: tab_history::TabVisits,
     /// The built-in and custom commands a typed line is looked up in.
@@ -342,6 +344,7 @@ impl ChatWindow {
             overlays: overlay::Overlays::default(),
             split_filters: split_filters::SplitFilters::default(),
             perf: perf::PerfLog::from_env(),
+            tab_highlights: Default::default(),
             focus_prompt: false,
             tab_visits: Default::default(),
             commands: commands::load(),
@@ -400,6 +403,7 @@ impl ChatWindow {
         self.poll_uploads(cx);
         self.tick_dialogs(cx);
         self.sync_views(cx);
+        self.update_tab_highlights();
         self.perf_tick(pumped.events, cx);
         cx.notify();
     }

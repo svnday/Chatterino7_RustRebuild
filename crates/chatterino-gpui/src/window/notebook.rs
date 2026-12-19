@@ -14,6 +14,7 @@ use chatterino_core::layout::{Rect, Split};
 use chatterino_core::notebook::{self as nb, LiveStatus, Visibility};
 use chatterino_core::notebook_layout::{self as nl, NotebookLayout, TAB_HEIGHT, TabLocation};
 use chatterino_core::tab_groups::{self, StripItem};
+use chatterino_core::tab_highlight::HighlightState;
 use chatterino_core::theme::TabColors;
 use chatterino_settings::enums::{NotebookTabLocation, NotebookTabVisibility, TabStyle};
 use chatterino_settings::keys;
@@ -78,6 +79,8 @@ struct TabInfo {
     uid: u64,
     title: String,
     selected: bool,
+    /// Unread state (`NotebookTab::highlightState_`).
+    highlight: HighlightState,
     live: LiveStatus,
     always_show: bool,
     group: Option<String>,
@@ -144,6 +147,7 @@ impl ChatWindow {
                     uid: tab.uid.0,
                     title: tab.title(),
                     selected: tab.selected,
+                    highlight: self.tab_highlights.state(tab.uid.0),
                     live,
                     always_show: tab.always_show,
                     group: tab.group.clone(),
@@ -474,7 +478,11 @@ impl ChatWindow {
         let colors: &TabColors = if info.selected {
             &theme.selected
         } else {
-            &theme.regular
+            match info.highlight {
+                HighlightState::Highlighted => &theme.highlighted,
+                HighlightState::NewMessage => &theme.new_message,
+                HighlightState::None => &theme.regular,
+            }
         };
         // The unselected tab sits back from the page by a pixel.
         let offset = if info.selected { 0.0 } else { 1.0 };
@@ -869,7 +877,7 @@ fn tab_location(location: NotebookTabLocation) -> TabLocation {
 }
 
 /// Every channel a split shows, for its tab's live indicator.
-fn split_channels(split: &Split) -> Vec<String> {
+pub(super) fn split_channels(split: &Split) -> Vec<String> {
     match (&split.multi, split.kind.as_str()) {
         (Some(m), "multi") => m.children.clone(),
         _ => super::split_channel_name(split).into_iter().collect(),
@@ -888,6 +896,13 @@ fn group_info(name: &str, members: &[usize], tabs: &[TabInfo]) -> TabInfo {
         uid: group_uid_of(name),
         title,
         selected: selected.is_some(),
+        // The strongest of its other tabs' (the selected one's is clear).
+        highlight: members
+            .iter()
+            .filter(|&&i| !tabs[i].selected)
+            .map(|&i| tabs[i].highlight)
+            .max()
+            .unwrap_or_default(),
         live: LiveStatus {
             live: members.iter().any(|&i| tabs[i].live.live),
             rerun: members.iter().any(|&i| tabs[i].live.rerun),
@@ -904,6 +919,7 @@ fn header_info(name: &str) -> TabInfo {
         uid: group_uid_of(name),
         title: format!("{name} ▾"),
         selected: false,
+        highlight: HighlightState::None,
         live: LiveStatus::default(),
         always_show: false,
         group: Some(name.to_owned()),
