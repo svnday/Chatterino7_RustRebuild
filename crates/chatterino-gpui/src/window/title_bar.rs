@@ -6,10 +6,12 @@
 //! are its caption buttons (`WindowControlArea`), so snap layouts work too.
 //! The window keeps its resize borders.
 //!
-//! The main window's buttons (account, settings, update) stay in the tab
-//! bar, unlike egui, which moves them up here.
+//! The main window's buttons (update, streamer mode, account, settings)
+//! move up here from the tab bar, as in egui.
 
 use gpui::{Context, Div, Rgba, Window, WindowControlArea, div, prelude::*, px, rgba};
+
+use chatterino_core::layout::Rect;
 
 use super::ChatWindow;
 use crate::message::theme_color;
@@ -49,7 +51,7 @@ enum Button {
 
 impl ChatWindow {
     /// The title bar over a chat window, with the custom frame.
-    pub(super) fn title_bar(&self, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn title_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         if !custom_frame() {
             return None;
         }
@@ -70,6 +72,29 @@ impl ChatWindow {
             .into_iter()
             .map(|button| system_button(button, maximized, button_width, text, cx))
             .collect();
+        // The main window's own buttons sit left of the system ones, as
+        // in egui (`addTitleBarButton`).
+        let (window_buttons, account) = self.window_buttons(window, cx);
+        let mut right = width - 3.0 * button_width;
+        let mut placed = Vec::with_capacity(window_buttons.len());
+        for (i, (w, element)) in window_buttons.into_iter().enumerate().rev() {
+            right -= w;
+            if account == Some(i) {
+                self.set_account_button_rect(Rect::new(right, 0.0, w, HEIGHT));
+            }
+            placed.push(
+                div()
+                    .flex_none()
+                    .w(px(w))
+                    .h_full()
+                    .flex()
+                    .items_center()
+                    // The size their widths were measured at.
+                    .text_size(px(super::notebook::TAB_FONT_SIZE))
+                    .child(element),
+            );
+        }
+        placed.reverse();
         Some(
             div()
                 .flex_none()
@@ -102,6 +127,7 @@ impl ChatWindow {
                         })
                         .child(crate::WINDOW_TITLE),
                 )
+                .children(placed)
                 .children(buttons),
         )
     }
