@@ -503,7 +503,12 @@ struct Row<'a, 'b> {
 fn image_box(id: usize, loaded: Option<Loaded>, [width, height]: [f32; 2]) -> Div {
     let holder = div().flex_none().w(px(width)).h(px(height));
     match loaded {
-        Some(loaded) => holder.child(img(loaded.image).id(id).size_full()),
+        Some(loaded) => holder.child(
+            div()
+                .id(id)
+                .size_full()
+                .child(crate::animation::image(loaded.image)),
+        ),
         None => holder,
     }
 }
