@@ -139,6 +139,7 @@ impl ChatWindow {
     /// `WindowActivate`): keys typed now belong to it. One whose keys go
     /// nowhere yet (a restored popup) hands them to its input.
     fn window_activated(&mut self, uid: WindowUid, window: &Window, cx: &mut Context<Self>) {
+        self.watch_last_read(uid.0, Some(window.is_window_active()));
         if !window.is_window_active() {
             return;
         }

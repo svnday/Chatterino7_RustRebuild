@@ -68,6 +68,11 @@ pub struct Style {
     pub badges: BadgeOptions,
     /// The window's scale, which picks 1x, 2x or 4x images.
     pub pixels_per_point: f32,
+    /// `messages.disabled`: covers disabled messages and, with
+    /// [`Style::fade_history`], ones loaded from history.
+    pub disabled: Rgba,
+    /// `fadeMessageHistory`.
+    pub fade_history: bool,
 }
 
 /// The moderation buttons of a split in moderation mode
@@ -347,6 +352,8 @@ impl Style {
             name_right_click: NameRightClick::default(),
             badges: BadgeOptions::default(),
             pixels_per_point: 1.0,
+            disabled: theme_color(theme.messages.disabled),
+            fade_history: false,
         }
     }
 
@@ -1126,21 +1133,29 @@ pub fn message_row(seq: u64, msg: &Message, style: &Style, assets: &mut Assets<'
     {
         row = row.bg(theme_color([color.r, color.g, color.b, color.a]));
     }
-    // Timed out and similar messages are dimmed.
-    if msg.disabled {
-        row = row.opacity(0.5);
-    }
     if let Some(on_layout) = out.assets.on_layout.cloned() {
         row = row.on_children_prepainted(move |bounds, _, _| on_layout(seq, bounds));
     }
     let on = out.assets.on_action.clone();
     let hit = out.link_hit;
-    row.id(("message", seq))
+    let row = row
+        .id(("message", seq))
         .on_mouse_down(MouseButton::Right, move |_, window, cx| {
             let link = hit.borrow_mut().take();
             on(ChatAction::Menu { seq, link }, window, cx);
-        })
-        .into_any_element()
+        });
+    // `MessageLayout::paint`: disabled messages (timed out and similar)
+    // and, with `fadeMessageHistory`, ones from history are covered with
+    // `messages.disabled`.
+    if msg.disabled || (msg.history && style.fade_history) {
+        div()
+            .relative()
+            .child(row)
+            .child(div().absolute().inset_0().bg(style.disabled))
+            .into_any_element()
+    } else {
+        row.into_any_element()
+    }
 }
 
 /// The row's items, in order.

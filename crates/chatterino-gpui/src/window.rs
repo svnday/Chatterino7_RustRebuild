@@ -15,6 +15,7 @@ mod hotkeys;
 mod login;
 mod manage;
 mod menu;
+mod message_look;
 mod notebook;
 mod overlay;
 mod perf;
@@ -72,6 +73,9 @@ struct SplitView {
     list: ListState,
     /// What `list` was last told about.
     seen: Option<Seen>,
+    /// The newest message when the split was last read, for the last
+    /// read line.
+    last_read: Option<u64>,
 }
 
 struct Seen {
@@ -93,6 +97,7 @@ impl SplitView {
             index: MessageIndex::default(),
             list,
             seen: None,
+            last_read: None,
         }
     }
 
@@ -222,6 +227,9 @@ pub struct ChatWindow {
     split_filters: split_filters::SplitFilters,
     perf: perf::PerfLog,
     tab_highlights: chatterino_core::tab_highlight::TabHighlights,
+    /// Backgrounds, separators and the last read line.
+    paint: message_look::PaintOptions,
+    last_read_watch: message_look::LastReadWatch,
     focus_prompt: bool,
     tab_visits: tab_history::TabVisits,
     /// The built-in and custom commands a typed line is looked up in.
@@ -345,6 +353,8 @@ impl ChatWindow {
             split_filters: split_filters::SplitFilters::default(),
             perf: perf::PerfLog::from_env(),
             tab_highlights: Default::default(),
+            paint: Default::default(),
+            last_read_watch: Default::default(),
             focus_prompt: false,
             tab_visits: Default::default(),
             commands: commands::load(),
@@ -438,6 +448,8 @@ impl ChatWindow {
         self.style.watch_streak_header = s.get(&keys::SHOW_WATCH_STREAK_HEADER);
         self.style.header_timestamps = s.get(&keys::SHOW_HEADER_TIMESTAMPS);
         self.style.timestamps = s.get(&keys::SHOW_TIMESTAMPS);
+        self.style.fade_history = s.get(&keys::FADE_MESSAGE_HISTORY);
+        self.paint = message_look::PaintOptions::from_settings(s, &self.theme);
         crate::animation::set_playing(
             s.get(&keys::ANIMATE_EMOTES),
             s.get(&keys::ANIMATIONS_WHEN_FOCUSED),
@@ -497,6 +509,7 @@ impl ChatWindow {
     /// their channels.
     fn sync_views(&mut self, cx: &mut Context<Self>) {
         self.record_tab_visit();
+        self.watch_last_read_tabs();
         let shown = self.session.layout.windows.iter().filter_map(|window| {
             let tabs = &window.tabs;
             tabs.iter().find(|t| t.selected).or(tabs.first())
@@ -626,7 +639,11 @@ impl ChatWindow {
     ) -> AnyElement {
         let message = self.splits.get(&split).and_then(|view| {
             let channel = self.session.state.channel(channel)?;
-            Some((view.index.seq(index), view.index.message(channel, index)?))
+            Some((
+                view.index.seq(index),
+                view.index.ordinal(index),
+                view.index.message(channel, index)?,
+            ))
         });
         let selection = self.selected_items(split, index);
         let moderation = self.split_moderation(split);
@@ -647,8 +664,9 @@ impl ChatWindow {
             channel,
         };
         match message {
-            Some((seq, message)) => {
+            Some((seq, ordinal, message)) => {
                 let row = message_row(seq, &message, style, &mut assets);
+                let row = self.paint_row(split, seq, ordinal, row);
                 // Outline the reply target (`ChannelView::paintEvent`).
                 if self
                     .navigated_reply(split)
