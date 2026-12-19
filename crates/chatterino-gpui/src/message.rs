@@ -171,7 +171,7 @@ impl Default for NameRightClick {
 }
 
 /// Whether `modifier` and no other modifier key is held.
-fn only_modifier_held(modifier: KeyboardModifier, m: Modifiers) -> bool {
+pub(crate) fn only_modifier_held(modifier: KeyboardModifier, m: Modifiers) -> bool {
     match modifier {
         KeyboardModifier::None => false,
         KeyboardModifier::Shift => m.shift && !m.control && !m.alt && !m.platform,

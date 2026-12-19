@@ -19,6 +19,7 @@ mod menu;
 mod message_look;
 mod notebook;
 mod overlay;
+mod pause;
 mod perf;
 mod pinned;
 mod popups;
@@ -77,6 +78,8 @@ struct SplitView {
     /// The newest message when the split was last read, for the last
     /// read line.
     last_read: Option<u64>,
+    /// While any holds, new messages wait.
+    pauses: chatterino_core::pause::Pauses,
 }
 
 struct Seen {
@@ -99,6 +102,7 @@ impl SplitView {
             list,
             seen: None,
             last_read: None,
+            pauses: Default::default(),
         }
     }
 
@@ -231,6 +235,8 @@ pub struct ChatWindow {
     /// Backgrounds, separators and the last read line.
     paint: message_look::PaintOptions,
     last_read_watch: message_look::LastReadWatch,
+    /// "Pause while holding a key": that key alone is held.
+    pause_modifier_held: bool,
     focus_prompt: bool,
     tab_visits: tab_history::TabVisits,
     /// The built-in and custom commands a typed line is looked up in.
@@ -356,6 +362,7 @@ impl ChatWindow {
             tab_highlights: Default::default(),
             paint: Default::default(),
             last_read_watch: Default::default(),
+            pause_modifier_held: false,
             focus_prompt: false,
             tab_visits: Default::default(),
             commands: commands::load(),
@@ -529,6 +536,12 @@ impl ChatWindow {
             else {
                 continue;
             };
+            // A paused split keeps what it shows; new messages wait.
+            if let Some(view) = self.splits.get_mut(&split.id)
+                && pause::paused(&mut view.pauses, self.pause_modifier_held)
+            {
+                continue;
+            }
             let filter = split_filters::split_filter(
                 &self.split_filters,
                 &self.session.settings,
@@ -742,15 +755,22 @@ impl ChatWindow {
                     .on_mouse_down(
                         gpui::MouseButton::Left,
                         cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                            this.chat_pressed(id, cx);
                             this.selection_start(id, event.position, cx);
                         }),
                     )
                     .on_mouse_move(
                         cx.listener(move |this, event: &gpui::MouseMoveEvent, _, cx| {
+                            this.chat_hovered(id, cx);
                             let held = event.pressed_button == Some(gpui::MouseButton::Left);
                             this.selection_drag(id, event.position, held, cx);
                         }),
                     )
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        if !*hovered {
+                            this.chat_left(id, cx);
+                        }
+                    }))
                     .on_mouse_up(
                         gpui::MouseButton::Left,
                         cx.listener(|this, _, _, cx| this.selection_end(cx)),

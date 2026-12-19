@@ -129,6 +129,11 @@ impl ChatWindow {
             .size_full()
             .capture_any_mouse_down(cx.listener(move |this, _, _, _| this.select_window(id)))
             .capture_key_down(cx.listener(move |this, _, _, _| this.select_window(id)))
+            .on_modifiers_changed(cx.listener(
+                |this, event: &gpui::ModifiersChangedEvent, _, cx| {
+                    this.pause_modifiers_changed(event.modifiers, cx);
+                },
+            ))
             .child(contents)
             // Over the contents' top, which the notebook leaves free.
             .children(title_bar.map(|bar| bar.absolute().top_0().left_0()))
