@@ -1096,7 +1096,7 @@ mod tests {
         let w = &layout.windows[0];
         assert_eq!(w.geometry, Some([10, 20, 800, 600]));
         assert!(w.extra.contains_key("emotePopup"));
-        assert_eq!(w.tabs[0].title(), "forsen, pajlada");
+        assert_eq!(w.tabs[0].title(), "forsen, Mentions, pajlada");
         assert!(w.tabs[0].selected);
         assert_eq!(w.tabs[1].title(), "Mine");
         let splits = w.tabs[0].splits.splits();
