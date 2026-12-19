@@ -449,6 +449,12 @@ impl ChatWindow {
         self.style.header_timestamps = s.get(&keys::SHOW_HEADER_TIMESTAMPS);
         self.style.timestamps = s.get(&keys::SHOW_TIMESTAMPS);
         self.style.fade_history = s.get(&keys::FADE_MESSAGE_HISTORY);
+        self.style.emote_scale = s.get(&keys::EMOTE_SCALE);
+        self.style.emote_images = s.get(&keys::ENABLE_EMOTE_IMAGES);
+        self.style.zero_width = s.get(&keys::ENABLE_ZERO_WIDTH_EMOTES);
+        self.style.gigantified_scale = s.get(&keys::GIGANTIFIED_EMOTE_SCALE);
+        self.style.color_usernames = s.get(&keys::COLOR_USERNAMES);
+        self.style.bold_usernames = s.get(&keys::BOLD_USERNAMES);
         self.paint = message_look::PaintOptions::from_settings(s, &self.theme);
         crate::animation::set_playing(
             s.get(&keys::ANIMATE_EMOTES),

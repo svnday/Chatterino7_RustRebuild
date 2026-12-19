@@ -73,6 +73,18 @@ pub struct Style {
     pub disabled: Rgba,
     /// `fadeMessageHistory`.
     pub fade_history: bool,
+    /// `emoteScale`.
+    pub emote_scale: f32,
+    /// `enableEmoteImages`: without it emotes are their names.
+    pub emote_images: bool,
+    /// `enableZeroWidthEmotes`: zero-width emotes stack on the emote
+    /// before them, else they are emotes of their own.
+    pub zero_width: bool,
+    /// `gigantifiedEmoteScale`.
+    pub gigantified_scale: f32,
+    /// `colorUsernames` and `boldUsernames`, for @mentions.
+    pub color_usernames: bool,
+    pub bold_usernames: bool,
 }
 
 /// The moderation buttons of a split in moderation mode
@@ -354,6 +366,12 @@ impl Style {
             pixels_per_point: 1.0,
             disabled: theme_color(theme.messages.disabled),
             fade_history: false,
+            emote_scale: 1.0,
+            emote_images: true,
+            zero_width: true,
+            gigantified_scale: 4.0,
+            color_usernames: true,
+            bold_usernames: true,
         }
     }
 
@@ -502,6 +520,8 @@ struct Row<'a, 'b> {
     texts: Option<Vec<Option<String>>>,
     /// The message, for its moderation buttons.
     msg: Option<&'a Message>,
+    /// The word being added is a gigantified emote.
+    giant: bool,
     style: &'a Style,
     assets: &'a mut Assets<'b>,
 }
@@ -536,6 +556,30 @@ impl Row<'_, '_> {
             None => set.size,
         };
         Some((loaded, size))
+    }
+
+    /// `EmoteElement::addToContainer`: an emote's image for the scale
+    /// times `emoteScale` (and `gigantifiedEmoteScale`), sized by it;
+    /// `None` without emote images.
+    fn emote_image(&mut self, set: &ImageSet) -> Option<(Option<Loaded>, [f32; 2])> {
+        if !self.style.emote_images {
+            return None;
+        }
+        let mut scale = self.style.emote_scale;
+        if self.giant {
+            scale *= self.style.gigantified_scale;
+        }
+        let image = set.best_for(self.style.pixels_per_point * scale)?;
+        let loaded = match self.assets.images.get(&image.url) {
+            Lookup::Ready(loaded) => Some(loaded),
+            Lookup::Loading => None,
+            Lookup::Failed => return None,
+        };
+        let size = match &loaded {
+            Some(loaded) => [loaded.size[0] * image.scale, loaded.size[1] * image.scale],
+            None => set.size,
+        };
+        Some((loaded, [size[0] * scale, size[1] * scale]))
     }
 
     /// `appendTwitchBadges` and the third-party badges after them.
@@ -617,8 +661,18 @@ impl Row<'_, '_> {
         let mut drawn = Vec::new();
         let mut tip = Vec::new();
         let mut size = [0.0_f32; 2];
+        if !self.style.emote_images {
+            // `EmoteText`: the names.
+            for emote in std::iter::once(emote).chain(layers) {
+                self.text(&emote.name, color);
+            }
+            return;
+        }
         for (i, emote) in std::iter::once(emote).chain(layers).enumerate() {
-            if let Some((loaded, s)) = self.image(&emote.images) {
+            let image = self.emote_image(&emote.images);
+            // Only the gigantified emote itself, not what is on it.
+            self.giant = false;
+            if let Some((loaded, s)) = image {
                 size = [size[0].max(s[0]), size[1].max(s[1])];
                 // The emote says everything about itself, a layer over
                 // it only its name.
@@ -749,8 +803,15 @@ impl Row<'_, '_> {
     }
 
     /// A name: a click opens its user card, a right click mentions it.
-    fn name(&mut self, text: &str, color: Rgba, login: &str, right: Option<RightClick>) {
-        let mut word = self.word_div(text, color, true);
+    fn name(
+        &mut self,
+        text: &str,
+        color: Rgba,
+        login: &str,
+        right: Option<RightClick>,
+        bold: bool,
+    ) {
+        let mut word = self.word_div(text, color, bold);
         if let Some(paint) = self.paint(login, color) {
             word = painted_name(text, color, &paint, self.style);
         }
@@ -977,9 +1038,21 @@ impl Row<'_, '_> {
     }
 
     fn words(&mut self, msg: &Message, color: Rgba, link: Rgba) {
-        for word in &msg.words {
+        // `addTwitchEmote(.., gigantified)`: a gigantified emote power-up
+        // makes the message's last Twitch emote bigger.
+        let giant = if msg.traits.gigantified_emote {
+            msg.words.iter().rposition(|w| {
+                matches!(w, Word::Emote { emote, .. }
+                    if emote.provider == chatterino_providers::Provider::Twitch)
+            })
+        } else {
+            None
+        };
+        for (n, word) in msg.words.iter().enumerate() {
+            self.giant = giant == Some(n);
             self.word(word, &msg.text, color, link);
         }
+        self.giant = false;
     }
 
     /// One word; `text` is what `Span`-like words are ranges of.
@@ -1020,7 +1093,15 @@ impl Row<'_, '_> {
                 }
             }
             Word::Emote { emote, layers, .. } => {
-                self.emote(emote, layers.iter().map(|layer| &**layer), color);
+                if style.zero_width || layers.is_empty() {
+                    self.emote(emote, layers.iter().map(|layer| &**layer), color);
+                } else {
+                    // `MessageBuilder`: without `enableZeroWidthEmotes`
+                    // zero-width emotes are ordinary emotes.
+                    for emote in std::iter::once(emote).chain(layers) {
+                        self.emote(emote, std::iter::empty(), color);
+                    }
+                }
             }
             Word::Cheer(cheer) => {
                 let emote = if style.badges.animate_emotes {
@@ -1033,7 +1114,10 @@ impl Row<'_, '_> {
                 if self.texts.is_some() {
                     self.next_text = Some(format!("{}{}", cheer.tier.prefix, cheer.amount));
                 }
-                if let Some((loaded, size)) = self.image(&emote.images) {
+                if !style.emote_images {
+                    self.next_text = None;
+                    self.text(&cheer.tier.prefix, color);
+                } else if let Some((loaded, size)) = self.emote_image(&emote.images) {
                     let image = self.image_box(loaded, size);
                     self.push(image);
                 } else {
@@ -1046,14 +1130,20 @@ impl Row<'_, '_> {
             }
             Word::Mention(mention) => {
                 let color = match mention.color {
-                    Some(color) => rgb(color),
-                    None if mention.text_fallback => style.text,
-                    None => style.system,
+                    Some(color) if style.color_usernames => rgb(color),
+                    _ if mention.text_fallback => style.text,
+                    _ => style.system,
                 };
                 let right = Some(RightClick::Always(ChatAction::Mention(
                     mention.login.clone(),
                 )));
-                self.name(&mention.text, color, &mention.login, right);
+                self.name(
+                    &mention.text,
+                    color,
+                    &mention.login,
+                    right,
+                    style.bold_usernames,
+                );
             }
             Word::Button(button) => match &button.action {
                 WordAction::AutoModAllow(id) | WordAction::AutoModDeny(id) => {
@@ -1186,6 +1276,7 @@ fn build<'a, 'b>(
         next_text: None,
         texts: texts.then(Vec::new),
         msg: Some(msg),
+        giant: false,
         style,
         assets,
     };
@@ -1257,14 +1348,20 @@ fn build<'a, 'b>(
         if let Some(to) = &msg.rare.whisper_to {
             let whisper =
                 RightClick::Always(ChatAction::Whisper(msg.sender.display_name.to_string()));
-            out.name(&msg.sender.display_name, name_color, user, Some(whisper));
+            out.name(
+                &msg.sender.display_name,
+                name_color,
+                user,
+                Some(whisper),
+                true,
+            );
             out.text("->", style.system);
             out.bold(&format!("{to}:"), style.text);
         } else if msg.is_action {
-            out.name(&msg.sender.display_name, name_color, user, mention);
+            out.name(&msg.sender.display_name, name_color, user, mention, true);
         } else {
             let name = format!("{}:", msg.sender.display_name);
-            out.name(&name, name_color, user, mention);
+            out.name(&name, name_color, user, mention, true);
         }
         if msg.deleted {
             out.text("<message deleted>", style.text);
