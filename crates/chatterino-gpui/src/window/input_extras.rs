@@ -73,7 +73,7 @@ impl ChatWindow {
         let length = self.input_text(split, cx).trim().chars().count();
         if settings.get(&keys::SHOW_MESSAGE_LENGTH) && length > 0 {
             let color = if length > TWITCH_MESSAGE_LIMIT {
-                gpui::rgb(0xff0000).into()
+                gpui::rgb(0xff0000)
             } else {
                 theme_color(self.theme.messages.text_colors.system)
             };
