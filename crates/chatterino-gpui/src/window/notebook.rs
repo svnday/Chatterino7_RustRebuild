@@ -32,7 +32,7 @@ use super::manage::PromptKind;
 use crate::message::theme_color;
 
 /// The tabs' text size.
-const TAB_FONT_SIZE: f32 = 12.0;
+pub(super) const TAB_FONT_SIZE: f32 = 12.0;
 /// Wheel movement, in pixels, that switches one tab.
 const WHEEL_STEP: f32 = 20.0;
 
@@ -174,6 +174,21 @@ impl ChatWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Vec<(f32, AnyElement)>, Option<usize>) {
+        // With the custom frame they are in the title bar.
+        if super::title_bar::custom_frame() {
+            return (Vec::new(), None);
+        }
+        self.window_buttons(window, cx)
+    }
+
+    /// The main window's buttons (update, streamer mode, connection
+    /// status, account, settings, "Switch to egui"), each with its width,
+    /// and which is the account button.
+    pub(super) fn window_buttons(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Vec<(f32, AnyElement)>, Option<usize>) {
         let mut buttons = Vec::new();
         if !self.window().main {
             return (buttons, None);
@@ -260,6 +275,11 @@ impl ChatWindow {
                 .into_any_element(),
         ));
         (buttons, account_button)
+    }
+
+    /// Where the account button was drawn, for its popup.
+    pub(super) fn set_account_button_rect(&mut self, rect: Rect) {
+        self.notebook.account_button = Some(rect);
     }
 
     /// Where a popup `width` wide goes under the account button.
